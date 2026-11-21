@@ -1,6 +1,5 @@
 """Unit tests for pure text formatting functions in formal.generator."""
 
-import pytest
 from formal.generator import (
     strip_html,
     escape_pipe,

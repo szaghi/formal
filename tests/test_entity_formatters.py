@@ -1,6 +1,5 @@
 """Unit tests for entity formatting functions using mock objects."""
 
-import pytest
 from formal.generator import (
     format_variable_table,
     format_procedure,

@@ -1,6 +1,5 @@
 """Unit tests for _classify_module sidebar grouping."""
 
-import pytest
 from formal.generator import _classify_module
 
 

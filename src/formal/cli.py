@@ -203,7 +203,7 @@ def cmd_init(args) -> int:
         enable_mermaid=args.mermaid,
     )
 
-    print(f"\nDone! Next steps:")
+    print("\nDone! Next steps:")
     print(f"  1. cd {docs_dir} && npm install")
     print(f"  2. formal generate --project {ford_file.relative_to(project_root)}")
     print(f"  3. cd {docs_dir} && npm run docs:dev")

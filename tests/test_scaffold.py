@@ -1,7 +1,6 @@
 """Tests for scaffold.py (file creation, config generation)."""
 
 import json
-import pytest
 from formal.scaffold import (
     create_ford_project_file,
     init_vitepress_site,
