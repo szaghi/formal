@@ -118,7 +118,7 @@ formal init [project_root] [options]
 | `--src-dir DIR [DIR...]` | Auto-detect `src/` | Source directories |
 | `--exclude-dir DIR [DIR...]` | Auto-detect | Directories to exclude |
 | `--docs-dir DIR` | `docs` | Where to create VitePress site |
-| `--ford-file PATH` | `doc/formal.md` | FORD project file location |
+| `--ford-file PATH` | `docs/formal.md` | FORD project file location |
 | `--docmark MARK` | `<` | FORD doc comment marker (`<` = `!<`) |
 | `--author NAME` | | Author name |
 | `--no-math` | | Disable LaTeX math support |
@@ -128,9 +128,8 @@ formal init [project_root] [options]
 
 ```
 your-project/
-├── doc/
-│   └── formal.md              # FORD project file
 └── docs/
+    ├── formal.md              # FORD project file
     ├── index.md               # Landing page
     ├── package.json           # npm config with scripts
     └── .vitepress/
@@ -164,9 +163,8 @@ docs/api/
 ```
 
 **Auto-detection**: if `--project` is not given, FORMAL looks for these files in order:
-1. `doc/formal.md`
-2. `doc/vitepress.md`
-3. `doc/main_page.md`
+`doc/ford.md`, `doc/main_page.md`, `doc/formal.md`, `doc/vitepress.md`, then the same four under `docs/` (where
+`formal init` writes `docs/formal.md`).
 
 ## Writing Fortran doc comments
 

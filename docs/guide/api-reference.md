@@ -89,7 +89,7 @@ outside the project is traced to the `use ..., only:` it comes from.
 
 ## The FORD Project File
 
-The FORD project file (`doc/formal.md` by default) tells FORD where to find your sources. It's a Markdown file with a metadata header:
+The FORD project file (`docs/formal.md` by default) tells FORD where to find your sources. It's a Markdown file with a metadata header:
 
 ```
 project: MyProject
@@ -316,7 +316,7 @@ from pathlib import Path
 from formal.generator import generate
 
 result = generate(
-    project_file=Path("doc/formal.md"),
+    project_file=Path("docs/formal.md"),
     output_dir=Path("docs/api"),
     mirror_sources=True,   # mirror source tree in output
     diagrams=True,         # embed Mermaid diagrams

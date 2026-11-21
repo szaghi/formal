@@ -13,9 +13,8 @@ your-project/
 ├── src/                        # Your Fortran source code
 │   ├── lib/                    # Libraries
 │   └── app/                    # Applications
-├── doc/
-│   └── formal.md               # FORD project file (tells FORD where sources are)
 └── docs/                       # VitePress documentation site
+    ├── formal.md               # FORD project file (tells FORD where sources are)
     ├── index.md                # Landing page (hero + features)
     ├── package.json            # npm scripts and dependencies
     ├── .vitepress/

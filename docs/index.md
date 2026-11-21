@@ -126,7 +126,7 @@ formal init [project_root] [options]
 | `--src-dir DIR [DIR...]` | Auto-detect `src/` | Source directories |
 | `--exclude-dir DIR [DIR...]` | Auto-detect | Directories to exclude |
 | `--docs-dir DIR` | `docs` | Where to create VitePress site |
-| `--ford-file PATH` | `doc/formal.md` | FORD project file location |
+| `--ford-file PATH` | `docs/formal.md` | FORD project file location |
 | `--docmark MARK` | `<` | FORD doc comment marker (`<` = `!<`) |
 | `--author NAME` | | Author name |
 | `--no-math` | | Disable LaTeX math support |

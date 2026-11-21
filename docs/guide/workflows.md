@@ -14,7 +14,7 @@ formal generate
 
 ## "I want to exclude a directory from API docs"
 
-Edit `doc/formal.md` and add to `exclude_dir`:
+Edit `docs/formal.md` and add to `exclude_dir`:
 
 ```
 exclude_dir: ../src/third_party/
@@ -38,7 +38,7 @@ Edit `docs/index.md`. The hero section uses YAML frontmatter -- see [VitePress h
 Use file watching or a Makefile:
 
 ```makefile
-docs/api/_sidebar.json: $(wildcard src/**/*.F90) doc/formal.md
+docs/api/_sidebar.json: $(wildcard src/**/*.F90) docs/formal.md
 	formal generate --quiet
 ```
 
