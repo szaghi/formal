@@ -99,3 +99,21 @@ class TestFullPipeline:
         index_content = index_md.read_text()
         assert "API Reference" in index_content
         assert "sample_physics" in index_content
+
+    def test_dummy_procedure_declared_by_interface(self, tmp_path):
+        """A procedure whose dummy argument is a function declared by an interface block (szaghi/formal#2)."""
+        from formal.scaffold import create_ford_project_file
+        from formal.generator import generate
+
+        src_dir = tmp_path / "src"
+        src_dir.mkdir()
+        (src_dir / "dummy_procedure.F90").write_text((FIXTURE_DIR / "dummy_procedure.F90").read_text())
+        ford_file = tmp_path / "doc" / "formal.md"
+        create_ford_project_file(output_path=ford_file, project_name="Dummy", src_dirs=[str(src_dir)], docmark="<")
+        output_dir = tmp_path / "docs" / "api"
+        result = generate(project_file=ford_file, output_dir=output_dir, verbose=False)
+
+        assert result["modules"] >= 1
+        content = (output_dir / "dummy_procedure.md").read_text()
+        assert "apply" in content
+        assert "procedure" in content

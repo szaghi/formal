@@ -172,6 +172,11 @@ class TestFormatTypeStr:
         var = MockVariable(vartype="", full_type="")
         assert format_type_str(var) == ""
 
+    def test_dummy_procedure(self):
+        """A dummy procedure declared by an interface block has no vartype (szaghi/formal#2)."""
+        proc = MockProcedure(name="f", proctype="function")
+        assert format_type_str(proc) == "procedure"
+
 
 # ---------------------------------------------------------------------------
 # format_attribs

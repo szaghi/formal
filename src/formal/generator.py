@@ -290,6 +290,8 @@ def format_type_str(var, link_index: Optional[dict] = None) -> str:
             return escape_pipe(s)
     except Exception:
         pass
+    if not hasattr(var, "vartype"):  # a dummy procedure declared by an interface block: FORD gives the procedure
+        return "procedure"
     s = str(var.vartype) if var.vartype else ""
     if hasattr(var, "kind") and var.kind:
         s += f"({var.kind})"
