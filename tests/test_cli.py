@@ -1,6 +1,7 @@
 """Tests for CLI argument parsing and command dispatch."""
 
 import pytest
+from formal import __version__
 from formal.cli import main
 
 
@@ -11,7 +12,7 @@ class TestCLI:
         assert exc_info.value.code == 0
         captured = capsys.readouterr()
         assert "formal" in captured.out
-        assert "0.1.0" in captured.out
+        assert __version__ in captured.out
 
     def test_no_args_prints_help(self, capsys):
         """No subcommand should print help and exit 0."""
@@ -36,7 +37,7 @@ class TestCLI:
     def test_init_creates_files(self, tmp_path):
         result = main(["init", str(tmp_path)])
         assert result == 0
-        assert (tmp_path / "doc" / "formal.md").exists()
+        assert (tmp_path / "docs" / "formal.md").exists()
         assert (tmp_path / "docs" / "package.json").exists()
         assert (tmp_path / "docs" / ".vitepress" / "config.mts").exists()
         assert (tmp_path / "docs" / "index.md").exists()
@@ -57,7 +58,7 @@ class TestCLI:
             "--no-math",
         ])
         assert result == 0
-        ford_file = tmp_path / "doc" / "formal.md"
+        ford_file = tmp_path / "docs" / "formal.md"  # the default, whatever --docs-dir is
         content = ford_file.read_text()
         assert "project: CustomProject" in content
         assert "author: Test Author" in content
