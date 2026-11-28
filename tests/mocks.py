@@ -96,3 +96,12 @@ class MockModProc:
 class MockProject:
     """Mock of a correlated FORD Project object."""
     modules: list = field(default_factory=list)
+
+
+@dataclass
+class MockModuleProcedureInterface:
+    """Mock of a FORD FortranModuleProcedureInterface: one procedure of an unnamed interface block."""
+    name: str = "my_proc"
+    doc_list: list = field(default_factory=list)
+    procedure: Optional[object] = None
+    parent: Optional[object] = None

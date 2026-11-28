@@ -64,6 +64,11 @@ subroutine impl(self, arg)
 
 ## Interfaces
 ### interface_name
+```fortran
+function name(arg) result(res)      (an unnamed interface block: its procedure's signature)
+```
+**Arguments**
+| Name | Type | Intent | Attributes | Description |
 
 ## Subroutines
 ### subroutine_name
@@ -82,6 +87,10 @@ types' bound procedures. A bound procedure is documented under its type, as `typ
 implementation's signature, arguments and doc: also when the implementation is private, which `display: public`
 otherwise drops from the module's own sections. A binding without a doc comment takes its implementation's in the
 table; a generic binding lists its specific bindings, linked.
+
+An unnamed `interface` block (separate module procedures, external procedures) gets one section per procedure it
+declares, titled by the procedure's name: its signature, attributes, return type and argument table, with the block's
+doc comment followed by the procedure's own. A named (generic) interface lists its specific procedures.
 
 A module that makes public what it takes from other modules (a facade: `use x, only: ...` plus `public :: ...`) lists
 those names under Re-exports, in the order of its public list, each linked to its definition. A name from a module

@@ -389,6 +389,7 @@ def format_procedure(
     heading: Optional[str] = None,
     level: int = 3,
     page_url: Optional[str] = None,
+    doc_list: Optional[list] = None,
 ) -> str:
     """Format a subroutine or function section.
 
@@ -396,12 +397,13 @@ def format_procedure(
     procedure is titled ``type%binding``), at Markdown heading *level*.
     *page_url* is the URL of the page the section is on: with it and
     *link_index*, the call graph's nodes link to their sections.
+    *doc_list*, when given, replaces the procedure's own doc comment.
     """
     lines = []
 
     lines.append(f"{'#' * level} {heading or proc.name}\n")
 
-    doc = format_doc(proc.doc_list, link_index)
+    doc = format_doc(proc.doc_list if doc_list is None else doc_list, link_index)
     if doc:
         lines.append(doc)
         lines.append("")
@@ -600,8 +602,34 @@ def format_type(
     return "\n".join(lines)
 
 
+def _joined_docs(*doc_lists) -> list:
+    """The non-empty doc lists, in order, separated by a blank line (one paragraph each)."""
+    joined: list = []
+    for doc_list in doc_lists:
+        if not doc_list:
+            continue
+        if joined:
+            joined.append("")
+        joined.extend(doc_list)
+    return joined
+
+
 def format_interface(iface, link_index: Optional[dict] = None) -> str:
-    """Format an interface section."""
+    """Format an interface section.
+
+    An unnamed interface block declares one procedure per section (FORD splits
+    it into one interface per procedure, each with a ``procedure``): the
+    section is the procedure's, titled by the interface's name, with the
+    block's doc comment and then the procedure's own.
+    """
+    proc = getattr(iface, "procedure", None)
+    if _is_procedure(proc):
+        return format_procedure(
+            proc, link_index,
+            heading=iface.name,
+            doc_list=_joined_docs(getattr(iface, "doc_list", None), getattr(proc, "doc_list", None)),
+        )
+
     lines = []
     lines.append(f"### {iface.name}\n")
 

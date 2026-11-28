@@ -16,6 +16,7 @@ from mocks import (
     MockInterface,
     MockModule,
     MockModProc,
+    MockModuleProcedureInterface,
     MockParent,
 )
 
@@ -256,6 +257,41 @@ class TestFormatInterface:
         iface = MockInterface(name="generic", routines=[proc])
         result = format_interface(iface)
         assert "### r1" in result
+
+
+class TestFormatUnnamedInterface:
+    """An unnamed interface block's procedure (FORD's FortranModuleProcedureInterface) renders in its section."""
+
+    def test_function_with_result(self):
+        self_arg = MockVariable(name="self", full_type="class(circle)", intent="in", doc_list=["The circle."])
+        retvar = MockVariable(name="a", full_type="real")
+        proc = MockProcedure(
+            name="area", proctype="Function", args=[self_arg], retvar=retvar,
+            attribs=["module"], doc_list=["Area of the circle."],
+        )
+        iface = MockModuleProcedureInterface(name="area", doc_list=["Block doc."], procedure=proc)
+        result = format_interface(iface)
+        assert result.count("### area") == 1
+        assert "function area(self) result(a)" in result
+        assert "**Returns**: `real`" in result
+        assert "| `self` | class(circle) | in |  | The circle. |" in result
+        assert result.index("Block doc.") < result.index("Area of the circle.")
+
+    def test_subroutine(self):
+        x = MockVariable(name="x", full_type="real", intent="inout", doc_list=["Value."])
+        proc = MockProcedure(name="scale", proctype="Subroutine", args=[x], doc_list=["Scale x."])
+        iface = MockModuleProcedureInterface(name="scale", procedure=proc)
+        result = format_interface(iface)
+        assert result.startswith("### scale\n")
+        assert "subroutine scale(x)" in result
+        assert "| `x` | real | inout |  | Value. |" in result
+        assert "Scale x." in result
+
+    def test_empty_doc(self):
+        proc = MockProcedure(name="noop", proctype="Subroutine", args=[])
+        iface = MockModuleProcedureInterface(name="noop", procedure=proc)
+        result = format_interface(iface)
+        assert result == "### noop\n\n```fortran\nsubroutine noop()\n```\n"
 
 
 # ---------------------------------------------------------------------------
