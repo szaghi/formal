@@ -29,6 +29,35 @@ class(my_type), intent(inout) :: self !< The object.
 integer,        intent(in)    :: n    !< Iteration count.
 ```
 
+### Separate Module Procedures
+
+A separate module procedure has two places for a doc comment: its interface, in the module a user `use`s, and its
+body, in a submodule. FORMAL shows each once, where it belongs: the interface's doc in the module page's
+`### name` section (the contract), the body's doc in the submodule page's section of the body (the implementation).
+An interface without any doc comment takes its body's on the module page.
+
+```fortran
+module shapes
+interface
+   module function area(self) result(a)
+   !< Area of the circle.                         <-- the contract: shapes page
+   class(circle), intent(in) :: self !< The circle.
+   real                      :: a    !< The area.
+   endfunction area
+endinterface
+endmodule shapes
+
+submodule (shapes) shapes_area
+!< The area of the shapes.                        <-- the submodule page's description
+contains
+   module function area(self) result(a)
+   !< Pi times the square of the radius.          <-- the implementation: shapes_area page
+   ...
+```
+
+A `module procedure name` body repeats no signature: FORMAL shows the interface's, and the body's own doc comment
+(if any) after `module procedure name`.
+
 ## Doc Comment Rules
 
 1. Use `!<` (not `!!`) when `docmark: <` is set in the FORD project file

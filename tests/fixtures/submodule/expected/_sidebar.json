@@ -1,0 +1,26 @@
+[
+  {
+    "text": "shapes.F90",
+    "collapsed": true,
+    "items": [
+      {
+        "text": "shapes",
+        "link": "/api/shapes",
+        "items": [
+          {
+            "text": "shapes_area",
+            "link": "/api/shapes_area",
+            "items": [
+              {
+                "text": "shapes_perimeter",
+                "link": "/api/shapes_perimeter"
+              }
+            ],
+            "collapsed": true
+          }
+        ],
+        "collapsed": true
+      }
+    ]
+  }
+]

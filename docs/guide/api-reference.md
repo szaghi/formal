@@ -124,8 +124,17 @@ function name(arg) result(res)    (the signature: for `module procedure`, the on
 (the submodule's own entities, as on a module page)
 ````
 
+The ancestor and its submodules link each other: the module page lists `**Submodules**:` under its source line, a
+submodule page states `**Submodule of**: [ancestor]` and, for a child submodule, `**Parent submodule**: [parent]`
+(and lists its own children as `**Submodules**:`). Each separate module procedure's interface section on the module
+page ends with `**Implemented in**: [submodule](...#name)`, and each body section on the submodule page ends with
+`**Interface**: [`name`](...#name)`. The interface's doc comment shows on the module page (the contract; the body's
+doc only when the interface has none), the body's on the submodule page (the implementation): see
+[Doc Comments](./doc-comments#separate-module-procedures).
+
 Which entities appear follows the project file's `display`, as for modules: separate module procedure bodies are
-private unless made public, so `display: public` leaves only the submodule's header, doc and dependencies. The
+private unless made public, so `display: public` leaves only the submodule's header, doc and dependencies, and an `**Implemented in**` or `**Interface**` link whose target section
+is not displayed points to the page without an anchor. The
 submodule's procedures are part of the call graphs (`--diagrams`), as callers and callees. In the entity index a
 submodule never takes over a name its ancestor defines: a body has its interface's name, and a bare `[[name]]` keeps
 pointing at the interface; `[[submodule_name]]` and `[[submodule_name:name]]` point into the submodule's page.

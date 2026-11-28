@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "submodule"
+EXPECTED_DIR = FIXTURE_DIR / "expected"
+GOLDEN_FILES = ["_sidebar.json", "index.md", "shapes.md", "shapes_area.md", "shapes_perimeter.md"]
 
 pytestmark = pytest.mark.integration
 
@@ -51,7 +53,7 @@ def generate_fixture(root: Path, output: str = "api", **kwargs) -> tuple:
 
 
 def section(text: str, heading: str) -> str:
-    """The lines from *heading* (a whole line) up to the next heading of the same or a higher level."""
+    """The lines from *heading* (a whole line) up to the next heading of the same or a higher level, right-stripped."""
     level = len(heading) - len(heading.lstrip("#"))
     lines = text.splitlines()
     start = lines.index(heading)
@@ -62,7 +64,7 @@ def section(text: str, heading: str) -> str:
         if 0 < hashes <= level and stripped.startswith(" "):
             end = i
             break
-    return "\n".join(lines[start:end])
+    return "\n".join(lines[start:end]).rstrip()
 
 
 @pytest.fixture(scope="module")
@@ -162,3 +164,79 @@ class TestSubmodulePages:
                 check=True, env=env, capture_output=True,
             )
         assert same_trees(tmp_path / "r1", tmp_path / "r2")
+
+
+@pytest.mark.skipif(not ford_available(), reason="FORD not installed")
+class TestCrossLinks:
+    """Ancestor, submodules, interfaces and bodies link each other; the doc of each side shows where it belongs."""
+
+    def test_ancestor_lists_its_submodules(self, fixture_output):
+        _, out = fixture_output
+        assert "**Submodules**: [shapes_area](/api/shapes_area)\n" in (out / "shapes.md").read_text()
+
+    def test_interface_sections_link_bodies(self, fixture_output):
+        _, out = fixture_output
+        page = (out / "shapes.md").read_text()
+        assert section(page, "### area").endswith("**Implemented in**: [shapes_area](/api/shapes_area#area)")
+        assert section(page, "### perimeter").endswith(
+            "**Implemented in**: [shapes_perimeter](/api/shapes_perimeter#perimeter)"
+        )
+
+    def test_submodule_pages_link_ancestor_and_parent(self, fixture_output):
+        _, out = fixture_output
+        area = (out / "shapes_area.md").read_text()
+        assert "**Submodule of**: [shapes](/api/shapes)\n" in area
+        assert "**Submodules**: [shapes_perimeter](/api/shapes_perimeter)\n" in area
+        assert "**Parent submodule**" not in area
+        perimeter = (out / "shapes_perimeter.md").read_text()
+        assert "**Submodule of**: [shapes](/api/shapes)\n" in perimeter
+        assert "**Parent submodule**: [shapes_area](/api/shapes_area)\n" in perimeter
+
+    def test_bodies_link_interfaces(self, fixture_output):
+        _, out = fixture_output
+        area = section((out / "shapes_area.md").read_text(), "### area")
+        assert area.endswith("**Interface**: [`area`](/api/shapes#area)")
+        perimeter = section((out / "shapes_perimeter.md").read_text(), "### perimeter")
+        assert perimeter.endswith("**Interface**: [`perimeter`](/api/shapes#perimeter)")
+
+    def test_doc_precedence(self, fixture_output):
+        """D1: the interface's doc on the ancestor page, the body's on the submodule page."""
+        _, out = fixture_output
+        ancestor = section((out / "shapes.md").read_text(), "### area")
+        body = section((out / "shapes_area.md").read_text(), "### area")
+        assert "Area of the circle." in ancestor
+        assert "Pi times the square" not in ancestor
+        assert "Pi times the square of the radius, with [square](/api/shapes_area#square)." in body
+        assert "Area of the circle." not in body
+
+    def test_submodule_reference_in_doc_resolves(self, fixture_output):
+        _, out = fixture_output
+        assert "[shapes_area](/api/shapes_area)" in (out / "shapes.md").read_text().split("**Source**")[0]
+
+
+def _golden_update() -> bool:
+    return os.environ.get("FORMAL_UPDATE_GOLDEN") == "1"
+
+
+@pytest.mark.skipif(not ford_available(), reason="FORD not installed")
+class TestGolden:
+    """The fixture's output, frozen byte for byte in tests/fixtures/submodule/expected/ (--diagrams, flat layout).
+
+    ``FORMAL_UPDATE_GOLDEN=1 pytest tests/test_submodule.py`` rewrites expected/ instead of comparing: review the
+    diff before committing it.
+    """
+
+    def test_same_files(self, fixture_output):
+        _, out = fixture_output
+        written = sorted(p.name for p in out.iterdir() if p.name != ".formal-manifest.json")
+        assert written == sorted(GOLDEN_FILES)
+
+    @pytest.mark.parametrize("name", GOLDEN_FILES)
+    def test_file(self, fixture_output, name):
+        _, out = fixture_output
+        actual = (out / name).read_bytes()
+        if _golden_update():
+            EXPECTED_DIR.mkdir(exist_ok=True)
+            (EXPECTED_DIR / name).write_bytes(actual)
+            return
+        assert actual == (EXPECTED_DIR / name).read_bytes(), f"{name} differs from its golden"

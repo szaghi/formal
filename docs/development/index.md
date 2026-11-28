@@ -47,6 +47,18 @@ Unit tests use lightweight mock objects (defined in `tests/mocks.py`) that repli
 
 Integration tests are marked with `@pytest.mark.integration` and exercise the complete pipeline: FORD parsing, Markdown generation, sidebar JSON, and index page creation.
 
+### Golden files
+
+`tests/test_submodule.py` compares the submodule fixture's whole output byte for byte with
+`tests/fixtures/submodule/expected/` (`shapes.md`, `shapes_area.md`, `shapes_perimeter.md`, `_sidebar.json`,
+`index.md`; generated with `--diagrams`, flat layout). A change to the generated Markdown, or to the text FORD
+produces (signatures, attribute spelling, after a FORD upgrade), fails it. To accept an intended change:
+
+```bash
+FORMAL_UPDATE_GOLDEN=1 pytest tests/test_submodule.py   # rewrites expected/
+git diff tests/fixtures/submodule/expected/              # review every changed line before committing
+```
+
 ## Linting
 
 ```bash

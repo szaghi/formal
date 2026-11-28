@@ -517,11 +517,79 @@ def _target_procedure(target):
 
 
 def _target_doc_list(target) -> list:
-    """The doc comment of a procedure, or of an unnamed interface block's procedure: the block's, then its own."""
+    """The doc comment of a procedure, or of an unnamed interface block's procedure: the block's, then its own.
+
+    A separate module procedure's interface without any doc comment takes its body's (in a submodule): the interface
+    is the contract and its doc comes first, the body's describes the implementation and shows on the submodule page.
+    """
     proc = getattr(target, "procedure", None)
     if not _is_procedure(target) and _is_procedure(proc):
-        return _joined_docs(getattr(target, "doc_list", None), getattr(proc, "doc_list", None))
+        doc = _joined_docs(getattr(target, "doc_list", None), getattr(proc, "doc_list", None))
+        body = _separate_body(proc)
+        if not doc and body is not None:
+            doc = list(getattr(body, "doc_list", None) or [])
+        return doc
     return list(getattr(target, "doc_list", None) or [])
+
+
+def _separate_body(proc):
+    """The body (in a submodule) of a separate module procedure's interface procedure, or None.
+
+    FORD's ``correlate()`` sets the interface procedure's ``module`` to the body (a ``module function|subroutine`` or a
+    ``module procedure``); for any other procedure ``module`` is a flag.
+    """
+    body = getattr(proc, "module", None)
+    if body is proc or not _is_procedure(body):
+        return None
+    return body
+
+
+def _separate_interface(body):
+    """The interface (in the ancestor) a separate module procedure's body implements, or None."""
+    iface = getattr(body, "module", None)
+    return iface if _is_procedure(getattr(iface, "procedure", None)) else None
+
+
+def _unit_link(unit, link_index: Optional[dict], fragment: str = "") -> str:
+    """A module's or submodule's name, linked to its page (``fragment`` appended) when it has one."""
+    url = link_index.get(unit.name.lower()) if link_index else None
+    return f"[{unit.name}]({url}{fragment})" if url else unit.name
+
+
+def _implemented_in(proc, link_index: Optional[dict]) -> str:
+    """``**Implemented in**: [submodule](url#name)`` for a separate module procedure's interface procedure, else "".
+
+    The anchor is the body's section, present unless FORD's ``display`` filtered the body out (then the page).
+    """
+    body = _separate_body(proc)
+    unit = getattr(body, "parent", None)
+    if body is None or not hasattr(unit, "name"):
+        return ""
+    anchor = link_index.get(f"{unit.name.lower()}:{body.name.lower()}") if link_index else None
+    if anchor:
+        return f"**Implemented in**: [{unit.name}]({anchor})\n"
+    return f"**Implemented in**: {_unit_link(unit, link_index)}\n"
+
+
+def _interface_of(body, link_index: Optional[dict]) -> str:
+    """``**Interface**: [`name`](url#name)`` for a separate module procedure's body, else "".
+
+    The anchor is the interface's section in its module, present unless FORD's ``display`` filtered it out (then the
+    module's page).
+    """
+    iface = _separate_interface(body)
+    unit = getattr(iface, "parent", None)
+    if iface is None or not hasattr(unit, "name"):
+        return ""
+    url = None
+    if link_index:
+        url = link_index.get(f"{unit.name.lower()}:{iface.name.lower()}") or link_index.get(unit.name.lower())
+    return f"**Interface**: [`{iface.name}`]({url})\n" if url else f"**Interface**: `{iface.name}`\n"
+
+
+def _with_line(section: str, line: str) -> str:
+    """*section* followed by the paragraph *line* (nothing when *line* is empty)."""
+    return f"{section}\n{line}" if line else section
 
 
 def _single_target(bp):
@@ -676,7 +744,7 @@ def format_type(
             impl = _bound_implementation(bp, dtype)
             if impl is None:
                 continue
-            lines.append(format_procedure(
+            lines.append(_with_line(format_procedure(
                 impl, link_index,
                 called_by_index=called_by_index,
                 show_diagrams=show_diagrams,
@@ -684,7 +752,7 @@ def format_type(
                 level=4,
                 page_url=page_url,
                 doc_list=_target_doc_list(_single_target(bp)),
-            ))
+            ), _implemented_in(impl, link_index)))
 
     return "\n".join(lines)
 
@@ -707,11 +775,13 @@ def format_interface(iface, link_index: Optional[dict] = None) -> str:
     An unnamed interface block declares one procedure per section (FORD splits
     it into one interface per procedure, each with a ``procedure``): the
     section is the procedure's, titled by the interface's name, with the
-    block's doc comment and then the procedure's own.
+    block's doc comment and then the procedure's own. A separate module
+    procedure's section ends with a link to its body in the submodule.
     """
     proc = getattr(iface, "procedure", None)
     if _is_procedure(proc):
-        return format_procedure(proc, link_index, heading=iface.name, doc_list=_target_doc_list(iface))
+        section = format_procedure(proc, link_index, heading=iface.name, doc_list=_target_doc_list(iface))
+        return _with_line(section, _implemented_in(proc, link_index))
 
     lines = []
     lines.append(f"### {iface.name}\n")
@@ -862,11 +932,14 @@ def format_module(
     called_by_index: Optional[dict] = None,
     type_children_index: Optional[dict] = None,
     show_diagrams: bool = False,
+    submodules: Optional[list] = None,
 ) -> str:
     """Generate a full Markdown page for a module or a submodule.
 
     A submodule's page also lists its separate module procedure bodies, under
-    ``## Module Procedures``.
+    ``## Module Procedures``, each linked to its interface, and links its
+    ancestor module and parent submodule. A page lists the submodules whose
+    parent it is, among *submodules* (the project's).
 
     Args:
         module: A FORD FortranModule (or FortranSubmodule) object.
@@ -879,6 +952,8 @@ def format_module(
                              :func:`build_type_children_index`, used for
                              inheritance diagrams.
         show_diagrams: Emit Mermaid diagram blocks when True.
+        submodules: Optional list of the project's FORD FortranSubmodule
+                    objects, for the ``**Submodules**`` line.
 
     Returns:
         A string containing the complete Markdown page content.
@@ -901,6 +976,18 @@ def format_module(
     src_path = get_source_path(module, src_root)
     if src_path:
         lines.append(f"**Source**: `{src_path}`\n")
+
+    ancestor = getattr(module, "ancestor_module", None)
+    if hasattr(ancestor, "name"):
+        lines.append(f"**Submodule of**: {_unit_link(ancestor, link_index)}\n")
+    parent_submodule = getattr(module, "parent_submodule", None)
+    if hasattr(parent_submodule, "name"):
+        lines.append(f"**Parent submodule**: {_unit_link(parent_submodule, link_index)}\n")
+    children = sorted(
+        (sub for sub in (submodules or []) if _parent_unit(sub) is module), key=lambda m: m.name.lower()
+    )
+    if children:
+        lines.append(f"**Submodules**: {', '.join(_unit_link(sub, link_index) for sub in children)}\n")
 
     page_url = link_index.get(module.name.lower()) if link_index else None
 
@@ -935,12 +1022,12 @@ def format_module(
     if bodies:
         lines.append("## Module Procedures\n")
         for body in bodies:
-            lines.append(format_procedure(
+            lines.append(_with_line(format_procedure(
                 body, link_index,
                 called_by_index=called_by_index,
                 show_diagrams=show_diagrams,
                 page_url=page_url,
-            ))
+            ), _interface_of(body, link_index)))
 
     if module.variables:
         lines.append("## Variables\n")
@@ -1366,6 +1453,7 @@ def generate(
             called_by_index=called_by_idx,
             type_children_index=type_children_idx,
             show_diagrams=diagrams,
+            submodules=submodules,
         )
         if mirror_sources:
             src_path = get_source_path(module, src_root)

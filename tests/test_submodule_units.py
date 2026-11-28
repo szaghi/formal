@@ -1,7 +1,7 @@
 """Unit tests for submodules in the entity index, the sidebar and the index page (szaghi/formal#3)."""
 
-from formal.generator import build_entity_index, format_index, format_module, generate_sidebar
-from mocks import MockModule, MockParent, MockProcedure, MockProject, MockSubmodule
+from formal.generator import build_entity_index, format_index, format_interface, format_module, generate_sidebar
+from mocks import MockModule, MockModuleProcedureInterface, MockParent, MockProcedure, MockProject, MockSubmodule
 
 
 def _units():
@@ -95,3 +95,48 @@ class TestSubmodulePage:
         assert "# shapes_area" in page
         assert "## Contents\n\n- [area](#area)\n- [square](#square)" in page
         assert page.index("## Module Procedures\n\n### area") < page.index("## Functions\n\n### square")
+
+
+def _separate(interface_doc: list, body_doc: list, body_displayed: bool = True):
+    """A separate module procedure ``f``: its interface in ``m``, its body in the submodule ``m_impl``."""
+    module = MockModule(name="m")
+    submodule = MockSubmodule(name="m_impl", ancestor_module=module)
+    proc = MockProcedure(name="f", proctype="Function", doc_list=interface_doc)
+    iface = MockModuleProcedureInterface(name="f", procedure=proc, parent=module)
+    proc.parent = iface
+    body = MockProcedure(name="f", proctype="Function", doc_list=body_doc, parent=submodule)
+    proc.module = body  # what FORD's correlate() links
+    body.module = iface
+    module.interfaces = [iface]
+    submodule.modfunctions = [body] if body_displayed else []
+    project = MockProject(modules=[module])
+    project.submodules = [submodule]
+    return iface, body, submodule, build_entity_index(project)
+
+
+class TestSeparateModuleProcedureDocs:
+    def test_interface_doc_wins_on_the_ancestor_page(self):
+        iface, _, _, index = _separate(["The contract."], ["The implementation."])
+        result = format_interface(iface, index)
+        assert "The contract." in result
+        assert "The implementation." not in result
+
+    def test_body_doc_is_the_fallback(self):
+        iface, _, _, index = _separate([], ["The implementation."])
+        assert "The implementation." in format_interface(iface, index)
+
+    def test_body_section_shows_body_doc_and_interface_link(self):
+        _, _, submodule, index = _separate(["The contract."], ["The implementation."])
+        page = format_module(submodule, link_index=index)
+        assert "The implementation." in page
+        assert "The contract." not in page
+        assert "**Interface**: [`f`](/api/m#f)" in page
+
+    def test_implemented_in_without_anchor_when_body_filtered(self):
+        """D4: the body's section is absent (display), the link goes to the submodule's page."""
+        iface, _, _, index = _separate(["The contract."], [], body_displayed=False)
+        assert format_interface(iface, index).endswith("**Implemented in**: [m_impl](/api/m_impl)\n")
+
+    def test_implemented_in_with_anchor(self):
+        iface, _, _, index = _separate(["The contract."], [])
+        assert format_interface(iface, index).endswith("**Implemented in**: [m_impl](/api/m_impl#f)\n")
