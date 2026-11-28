@@ -455,23 +455,55 @@ def _is_procedure(obj) -> bool:
     return hasattr(obj, "args") and hasattr(obj, "proctype") and hasattr(obj, "name")
 
 
+def _target_procedure(target):
+    """The procedure a binding's target declares: the target itself, or an unnamed interface block's procedure.
+
+    FORD binds a type-bound procedure to a separate module procedure through the interface that declares it (a
+    ``FortranModuleProcedureInterface``, whose ``procedure`` holds the signature). None for anything else (an
+    unresolved binding is a string).
+    """
+    if _is_procedure(target):
+        return target
+    proc = getattr(target, "procedure", None)
+    return proc if _is_procedure(proc) else None
+
+
+def _target_doc_list(target) -> list:
+    """The doc comment of a procedure, or of an unnamed interface block's procedure: the block's, then its own."""
+    proc = getattr(target, "procedure", None)
+    if not _is_procedure(target) and _is_procedure(proc):
+        return _joined_docs(getattr(target, "doc_list", None), getattr(proc, "doc_list", None))
+    return list(getattr(target, "doc_list", None) or [])
+
+
+def _single_target(bp):
+    """The one object a specific binding is bound to, or None (a generic binding, several or no bindings)."""
+    if getattr(bp, "generic", False):
+        return None
+    bindings = list(getattr(bp, "bindings", None) or [])
+    return bindings[0] if len(bindings) == 1 else None
+
+
 def _bound_implementation(bp, dtype=None):
     """Return the procedure a specific (non-generic) binding resolves to, or None.
 
     None for a generic binding, an unresolved binding (FORD keeps a string) and
     a binding whose implementation is a public procedure of the type's own
-    module, which the module page already renders in its own section.
+    module, or an interface the module page displays, which the module page
+    already renders in its own section.
     """
-    if getattr(bp, "generic", False):
+    target = _single_target(bp)
+    impl = _target_procedure(target)
+    if impl is None:
         return None
-    bindings = list(getattr(bp, "bindings", None) or [])
-    if len(bindings) != 1 or not _is_procedure(bindings[0]):
-        return None
-    impl = bindings[0]
     module = getattr(dtype, "parent", None)
     if module is not None:
-        public = list(getattr(module, "subroutines", None) or []) + list(getattr(module, "functions", None) or [])
-        if any(p is impl for p in public):
+        shown = [
+            *(getattr(module, "subroutines", None) or []),
+            *(getattr(module, "functions", None) or []),
+            *(getattr(module, "interfaces", None) or []),
+        ]
+        if any(p is target for p in shown):
             return None
     return impl
 
@@ -481,14 +513,20 @@ def _binding_target(bp, dtype, link_index: Optional[dict]) -> Optional[str]:
     if _bound_implementation(bp, dtype) is not None:
         return f"#{slugify(f'{dtype.name}%{bp.name}')}"
     bindings = list(getattr(bp, "bindings", None) or [])
-    if link_index and len(bindings) == 1 and _is_procedure(bindings[0]):
+    if link_index and len(bindings) == 1 and _target_procedure(bindings[0]) is not None:
         return _proc_url(bindings[0], link_index)
     return None
 
 
 def _proc_url(proc, link_index: dict) -> Optional[str]:
-    """A procedure's URL, by its module-qualified key first: a bare name may belong to several modules."""
+    """A procedure's URL, by its module-qualified key first: a bare name may belong to several modules.
+
+    The procedure an unnamed interface block declares has that interface as parent: it is qualified by the
+    interface's module.
+    """
     module = getattr(proc, "parent", None)
+    if module is not None and getattr(module, "procedure", None) is proc:
+        module = getattr(module, "parent", None)
     if module is not None and hasattr(module, "name"):
         url = link_index.get(f"{module.name.lower()}:{proc.name.lower()}")
         if url:
@@ -517,8 +555,8 @@ def format_bound_proc_table(boundprocs: list, link_index: Optional[dict] = None,
         attribs = escape_pipe(", ".join(str(a) for a in bp.attribs)) if bp.attribs else ""
         doc = inline_doc(bp.doc_list, link_index) if hasattr(bp, "doc_list") else ""
         bindings = list(getattr(bp, "bindings", None) or [])
-        if not doc and len(bindings) == 1 and _is_procedure(bindings[0]):
-            doc = inline_doc(getattr(bindings[0], "doc_list", None) or [], link_index)
+        if not doc and len(bindings) == 1 and _target_procedure(bindings[0]) is not None:
+            doc = inline_doc(_target_doc_list(bindings[0]), link_index)
         if getattr(bp, "generic", False) and bindings and dtype is not None:
             specifics = []
             for b in bindings:
@@ -597,6 +635,7 @@ def format_type(
                 heading=f"{dtype.name}%{bp.name}",
                 level=4,
                 page_url=page_url,
+                doc_list=_target_doc_list(_single_target(bp)),
             ))
 
     return "\n".join(lines)
@@ -624,11 +663,7 @@ def format_interface(iface, link_index: Optional[dict] = None) -> str:
     """
     proc = getattr(iface, "procedure", None)
     if _is_procedure(proc):
-        return format_procedure(
-            proc, link_index,
-            heading=iface.name,
-            doc_list=_joined_docs(getattr(iface, "doc_list", None), getattr(proc, "doc_list", None)),
-        )
+        return format_procedure(proc, link_index, heading=iface.name, doc_list=_target_doc_list(iface))
 
     lines = []
     lines.append(f"### {iface.name}\n")

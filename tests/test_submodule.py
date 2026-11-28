@@ -83,3 +83,15 @@ class TestSeparateModuleProcedureInterface:
         assert "function perimeter(self) result(p)" in perimeter
         assert perimeter.count("| `self` |") == 1
         assert "Perimeter of the circle." in perimeter
+
+
+@pytest.mark.skipif(not ford_available(), reason="FORD not installed")
+class TestBindingToSeparateModuleProcedure:
+    """The type's bindings to separate module procedures link to their interface sections."""
+
+    def test_rows_link_interface_sections(self, fixture_output):
+        _, out = fixture_output
+        circle = section((out / "shapes.md").read_text(), "### circle")
+        assert "| [`area`](/api/shapes#area) | pass(self) | Area of the circle. |" in circle
+        assert "| [`perimeter`](/api/shapes#perimeter) | pass(self) | Perimeter of the circle. |" in circle
+        assert "#### circle%" not in circle

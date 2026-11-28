@@ -467,3 +467,37 @@ class TestBoundProcedures:
         index = {"begin_step": "/api/other#begin-step", "m:begin_step": "/api/m#begin-step"}
         result = format_type(dtype, link_index=index)
         assert "[`begin_step`](/api/m#begin-step)" in result
+
+
+class TestBindingToSeparateModuleProcedure:
+    """A binding bound to an unnamed interface block's procedure (a separate module procedure) resolves."""
+
+    def _circle(self, displayed: bool):
+        self_arg = MockVariable(name="self", full_type="class(circle)", intent="in", doc_list=["The circle."])
+        proc = MockProcedure(
+            name="area", proctype="Function", args=[self_arg], retvar=MockVariable(name="a", full_type="real"),
+            attribs=["module"], doc_list=["Area of the circle."],
+        )
+        iface = MockModuleProcedureInterface(name="area", procedure=proc)
+        proc.parent = iface
+        module = MockModule(name="shapes", interfaces=[iface] if displayed else [])
+        iface.parent = module
+        bp = MockBoundProc(name="area", attribs=["pass(self)"], bindings=[iface])
+        dtype = MockType(name="circle", boundprocs=[bp], parent=module)
+        module.types = [dtype]
+        return dtype, module
+
+    def test_displayed_interface_linked_not_duplicated(self):
+        dtype, module = self._circle(displayed=True)
+        index = {"area": "/api/other#area", "shapes:area": "/api/shapes#area"}
+        result = format_type(dtype, link_index=index)
+        assert "| [`area`](/api/shapes#area) | pass(self) | Area of the circle. |" in result
+        assert "#### circle%area" not in result
+
+    def test_filtered_interface_rendered_under_type(self):
+        dtype, _ = self._circle(displayed=False)
+        result = format_type(dtype)
+        assert "| [`area`](#circle-area) | pass(self) | Area of the circle. |" in result
+        assert "#### circle%area" in result
+        assert "function area(self) result(a)" in result
+        assert "| `self` | class(circle) | in |  | The circle. |" in result

@@ -86,7 +86,10 @@ The front matter's `outline: [2, 4]` makes VitePress's right-hand outline list t
 types' bound procedures. A bound procedure is documented under its type, as `type_name%binding`, with its
 implementation's signature, arguments and doc: also when the implementation is private, which `display: public`
 otherwise drops from the module's own sections. A binding without a doc comment takes its implementation's in the
-table; a generic binding lists its specific bindings, linked.
+table; a generic binding lists its specific bindings, linked. A binding to a separate module procedure (declared by a
+`module function|subroutine` in an interface block, implemented in a submodule) links to that interface's section
+under Interfaces; when the interface is not displayed (`display: public` and a private interface), the binding is
+rendered under the type from the interface's signature, arguments and doc, like any private implementation.
 
 An unnamed `interface` block (separate module procedures, external procedures) gets one section per procedure it
 declares, titled by the procedure's name: its signature, attributes, return type and argument table, with the block's
