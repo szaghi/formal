@@ -105,3 +105,13 @@ class MockModuleProcedureInterface:
     doc_list: list = field(default_factory=list)
     procedure: Optional[object] = None
     parent: Optional[object] = None
+
+
+@dataclass
+class MockSubmodule(MockModule):
+    """Mock of a FORD FortranSubmodule: a module with an ancestor, an optional parent submodule and bodies."""
+    ancestor_module: Optional[object] = None
+    parent_submodule: Optional[object] = None
+    modsubroutines: list = field(default_factory=list)
+    modfunctions: list = field(default_factory=list)
+    modprocedures: list = field(default_factory=list)

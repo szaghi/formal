@@ -54,10 +54,18 @@ def format_index(sidebar: list, intro: str = "", link_index: Optional[dict] = No
     lines.append("")
     for group in sidebar:
         lines.append(f"## {group['text']}\n")
-        for item in group["items"]:
-            lines.append(f"- [{item['text']}]({item['link']})")
+        lines.extend(_index_items(group["items"]))
         lines.append("")
     return "\n".join(lines)
+
+
+def _index_items(items: list, depth: int = 0) -> list:
+    """The index page's list lines of sidebar *items*, a nested item (a submodule) indented under its parent."""
+    lines = []
+    for item in items:
+        lines.append(f"{'  ' * depth}- [{item['text']}]({item['link']})")
+        lines.extend(_index_items(item.get("items") or [], depth + 1))
+    return lines
 
 
 # ---------------------------------------------------------------------------
@@ -113,6 +121,14 @@ def build_entity_index(
     Supports bare name lookup (``foo``) and compound ``parent:child`` lookup.
     Variables are not indexed (they have no heading anchors).
 
+    Modules are indexed first, then submodules, each sorted by name, so the
+    mapping does not depend on FORD's (run-dependent) order of program units.
+    A module's bare names overwrite each other (the alphabetically last module
+    wins a collision); a submodule's bare names never overwrite an existing
+    key (a separate module procedure's body has its interface's name, which
+    stays the ancestor's), while its qualified ``submodule:name`` keys always
+    point into its own page.
+
     Args:
         project: A correlated FORD Project object.
         api_prefix: URL prefix for API pages (default: '/api/').
@@ -126,36 +142,68 @@ def build_entity_index(
     prefix = api_prefix.rstrip("/")
     index: dict[str, str] = {}
 
-    for module in project.modules:
-        mod_key = module.name.lower()
-        rel_url = _module_rel_url(module, src_root, mirror_sources)
-        mod_url = f"{prefix}/{rel_url}"
-        index[mod_key] = mod_url
-
-        for dtype in module.types:
-            url = f"{mod_url}#{slugify(dtype.name)}"
-            index[dtype.name.lower()] = url
-            index[f"{mod_key}:{dtype.name.lower()}"] = url
-            for bp in getattr(dtype, "boundprocs", None) or []:
-                if _bound_implementation(bp, dtype) is not None:
-                    key = f"{dtype.name}%{bp.name}"
-                    index[key.lower()] = f"{mod_url}#{slugify(key)}"
-
-        for proc in list(module.subroutines) + list(module.functions):
-            url = f"{mod_url}#{slugify(proc.name)}"
-            index[proc.name.lower()] = url
-            index[f"{mod_key}:{proc.name.lower()}"] = url
-
-        for iface in module.interfaces:
-            url = f"{mod_url}#{slugify(iface.name)}"
-            index[iface.name.lower()] = url
-            index[f"{mod_key}:{iface.name.lower()}"] = url
-
-        for var in module.variables:
-            # variables are rows of the module's Variables table, which has no per-row anchor
-            index[var.name.lower()] = f"{mod_url}#variables"
+    for module in sorted(project.modules, key=lambda m: m.name.lower()):
+        _index_unit(index, module, f"{prefix}/{_module_rel_url(module, src_root, mirror_sources)}", overwrite=True)
+    for submodule in sorted(getattr(project, "submodules", None) or [], key=lambda m: m.name.lower()):
+        url = f"{prefix}/{_module_rel_url(submodule, src_root, mirror_sources)}"
+        _index_unit(index, submodule, url, overwrite=False)
+        for body in module_procedures(submodule):
+            index[f"{submodule.name.lower()}:{body.name.lower()}"] = f"{url}#{slugify(body.name)}"
+            index.setdefault(body.name.lower(), f"{url}#{slugify(body.name)}")
 
     return index
+
+
+def _index_unit(index: dict, unit, unit_url: str, overwrite: bool) -> None:
+    """Add a module's (or submodule's) page and entities to *index*.
+
+    Qualified ``unit:name`` keys are always set; bare keys only when *overwrite*
+    or when the key is not yet in *index*.
+    """
+    unit_key = unit.name.lower()
+
+    def put(key: str, url: str) -> None:
+        if overwrite:
+            index[key] = url
+        else:
+            index.setdefault(key, url)
+
+    put(unit_key, unit_url)
+
+    for dtype in unit.types:
+        url = f"{unit_url}#{slugify(dtype.name)}"
+        put(dtype.name.lower(), url)
+        index[f"{unit_key}:{dtype.name.lower()}"] = url
+        for bp in getattr(dtype, "boundprocs", None) or []:
+            if _bound_implementation(bp, dtype) is not None:
+                key = f"{dtype.name}%{bp.name}"
+                put(key.lower(), f"{unit_url}#{slugify(key)}")
+
+    for proc in list(unit.subroutines) + list(unit.functions):
+        url = f"{unit_url}#{slugify(proc.name)}"
+        put(proc.name.lower(), url)
+        index[f"{unit_key}:{proc.name.lower()}"] = url
+
+    for iface in unit.interfaces:
+        url = f"{unit_url}#{slugify(iface.name)}"
+        put(iface.name.lower(), url)
+        index[f"{unit_key}:{iface.name.lower()}"] = url
+
+    for var in unit.variables:
+        # variables are rows of the module's Variables table, which has no per-row anchor
+        put(var.name.lower(), f"{unit_url}#variables")
+
+
+def module_procedures(submodule) -> list:
+    """A submodule's separate module procedure bodies: ``module subroutine``, ``module function``, ``module procedure``.
+
+    FORD filters them by ``display`` like any other entity (a body is private unless made public).
+    """
+    return [
+        *(getattr(submodule, "modsubroutines", None) or []),
+        *(getattr(submodule, "modfunctions", None) or []),
+        *(getattr(submodule, "modprocedures", None) or []),
+    ]
 
 
 def resolve_links(text: str, index: dict[str, str]) -> str:
@@ -815,10 +863,13 @@ def format_module(
     type_children_index: Optional[dict] = None,
     show_diagrams: bool = False,
 ) -> str:
-    """Generate a full Markdown page for a module.
+    """Generate a full Markdown page for a module or a submodule.
+
+    A submodule's page also lists its separate module procedure bodies, under
+    ``## Module Procedures``.
 
     Args:
-        module: A FORD FortranModule object.
+        module: A FORD FortranModule (or FortranSubmodule) object.
         src_root: Optional root path to strip for relative source paths.
         link_index: Optional name→URL mapping from :func:`build_entity_index`
                     used to resolve ``[[name]]`` cross-references.
@@ -866,7 +917,8 @@ def format_module(
         lines.append(reexports)
         lines.append("")
 
-    toc_items = []
+    bodies = module_procedures(module)
+    toc_items = [f"- [{body.name}](#{slugify(body.name)})" for body in bodies]
     for dtype in module.types:
         toc_items.append(f"- [{dtype.name}](#{slugify(dtype.name)})")
     for iface in module.interfaces:
@@ -879,6 +931,16 @@ def format_module(
         lines.append("## Contents\n")
         lines.extend(toc_items)
         lines.append("")
+
+    if bodies:
+        lines.append("## Module Procedures\n")
+        for body in bodies:
+            lines.append(format_procedure(
+                body, link_index,
+                called_by_index=called_by_index,
+                show_diagrams=show_diagrams,
+                page_url=page_url,
+            ))
 
     if module.variables:
         lines.append("## Variables\n")
@@ -966,11 +1028,14 @@ def build_called_by_index(project) -> dict[str, list[str]]:
     """Build a project-wide mapping: callee name (lower) → list of caller names.
 
     Inverts all ``proc.calls`` relationships so that each procedure knows
-    which other procedures call it.
+    which other procedures call it, those of submodules included.
     """
     index: dict[str, list[str]] = {}
-    for module in project.modules:
-        for proc in list(module.subroutines or []) + list(module.functions or []):
+    units = sorted(project.modules, key=lambda m: m.name.lower())
+    units += sorted(getattr(project, "submodules", None) or [], key=lambda m: m.name.lower())
+    for module in units:
+        procs = list(module.subroutines or []) + list(module.functions or []) + module_procedures(module)
+        for proc in procs:
             for called in getattr(proc, "calls", None) or []:
                 if hasattr(called, "name"):
                     callee = called.name.lower()
@@ -1090,6 +1155,7 @@ def generate_sidebar(
     src_root: Optional[str] = None,
     api_prefix: str = "/api/",
     mirror_sources: bool = False,
+    submodules: Optional[list] = None,
 ) -> list:
     """Generate VitePress sidebar items grouped by source directory structure.
 
@@ -1104,32 +1170,68 @@ def generate_sidebar(
         api_prefix: URL prefix for sidebar links (default: '/api/').
         mirror_sources: If True, group by real source directory path and
             include it in link paths to match the mirrored output layout.
+        submodules: FORD FortranSubmodule objects: each is nested under its
+            parent's item (its parent submodule, else its ancestor module),
+            collapsed, so a group's top level lists the modules a user can
+            ``use``. A submodule whose parent is not in the sidebar is a
+            top-level item of its own group.
 
     Returns:
         A list of sidebar group dicts suitable for VitePress config.
     """
     prefix = api_prefix.rstrip("/")
     groups: dict[str, list] = {}
+    nodes: dict[str, dict] = {}
+
+    def item(unit) -> dict:
+        return {"text": unit.name, "link": f"{prefix}/{_module_rel_url(unit, src_root, mirror_sources)}"}
+
+    def group_of(unit) -> str:
+        path = get_source_path(unit, src_root)
+        return str(Path(path).parent) if mirror_sources else _classify_module(path)
 
     for module in modules:
-        path = get_source_path(module, src_root)
-        if mirror_sources:
-            group = str(Path(path).parent)
+        node = item(module)
+        nodes[module.name.lower()] = node
+        groups.setdefault(group_of(module), []).append(node)
+
+    submodules = sorted(submodules or [], key=lambda m: m.name.lower())
+    for submodule in submodules:
+        nodes[submodule.name.lower()] = item(submodule)
+    for submodule in submodules:
+        node = nodes[submodule.name.lower()]
+        parent = _parent_unit(submodule)
+        parent_node = nodes.get(parent.name.lower()) if parent is not None else None
+        if parent_node is None:
+            groups.setdefault(group_of(submodule), []).append(node)
         else:
-            group = _classify_module(path)
-        rel_url = _module_rel_url(module, src_root, mirror_sources)
-        groups.setdefault(group, []).append((module.name, rel_url))
+            parent_node.setdefault("items", []).append(node)
+            parent_node["collapsed"] = True
+
+    def sort_items(items: list) -> list:
+        for node in items:
+            if "items" in node:
+                node["items"] = sort_items(node["items"])
+        return sorted(items, key=lambda n: n["text"])
 
     sidebar_items = []
     for group_name in sorted(groups.keys()):
-        items = sorted(groups[group_name], key=lambda x: x[0])
         sidebar_items.append({
             "text": group_name,
             "collapsed": True,
-            "items": [{"text": name, "link": f"{prefix}/{rel_url}"} for name, rel_url in items],
+            "items": sort_items(groups[group_name]),
         })
 
     return sidebar_items
+
+
+def _parent_unit(submodule):
+    """A submodule's parent program unit: its parent submodule, else its ancestor module (None if unresolved)."""
+    for attr in ("parent_submodule", "ancestor_module"):
+        parent = getattr(submodule, attr, None)
+        if parent is not None and hasattr(parent, "name"):
+            return parent
+    return None
 
 
 def _classify_module(path: str) -> str:
@@ -1232,17 +1334,18 @@ def generate(
         verbose: Print progress to stdout.
 
     Returns:
-        A dict with keys: 'modules' (count), 'files' (list of written paths),
-        'sidebar' (the sidebar data structure).
+        A dict with keys: 'modules' (count), 'submodules' (count), 'files'
+        (list of written paths), 'sidebar' (the sidebar data structure).
     """
     if verbose:
         print(f"Loading FORD project from {project_file}...")
 
     project = load_project(project_file)
     modules = sorted(project.modules, key=lambda m: m.name)
+    submodules = sorted(getattr(project, "submodules", None) or [], key=lambda m: m.name)
 
     if verbose:
-        print(f"Found {len(modules)} modules")
+        print(f"Found {len(modules)} modules, {len(submodules)} submodules")
 
     link_index = build_entity_index(
         project, api_prefix, src_root=src_root, mirror_sources=mirror_sources
@@ -1254,8 +1357,8 @@ def generate(
     output_dir.mkdir(parents=True, exist_ok=True)
     written_files = []
 
-    # Generate per-module pages
-    for module in modules:
+    # Generate per-module and per-submodule pages
+    for module in modules + submodules:
         md = format_module(
             module,
             src_root=src_root,
@@ -1279,7 +1382,7 @@ def generate(
 
     # Generate sidebar JSON
     sidebar = generate_sidebar(
-        modules, src_root=src_root, api_prefix=api_prefix, mirror_sources=mirror_sources
+        modules, src_root=src_root, api_prefix=api_prefix, mirror_sources=mirror_sources, submodules=submodules
     )
 
     sidebar_file = output_dir / "_sidebar.json"
@@ -1299,10 +1402,11 @@ def generate(
     if verbose:
         for path in removed:
             print(f"  removed stale {path}")
-        print(f"\nDone! Generated {len(modules)} module pages in {output_dir}/")
+        print(f"\nDone! Generated {len(modules)} module pages, {len(submodules)} submodule pages in {output_dir}/")
 
     return {
         "modules": len(modules),
+        "submodules": len(submodules),
         "files": written_files,
         "sidebar": sidebar,
         "removed": removed,

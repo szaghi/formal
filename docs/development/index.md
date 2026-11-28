@@ -40,6 +40,7 @@ pytest --tb=short
 | `test_scaffold.py` | Scaffolding: `create_ford_project_file`, `init_vitepress_site`, `inject_api_sidebar`, `_generate_config` |
 | `test_cli.py` | CLI dispatch: `--version`, help output, `init` and `generate` subcommands |
 | `test_integration.py` | Full pipeline: parses `tests/fixtures/sample_module.F90` with FORD and verifies generated Markdown |
+| `test_submodule_units.py` | Submodules with mocks: entity index keys and order independence, nested sidebar items, the index page's nesting, the `## Module Procedures` section |
 | `test_submodule.py` | Submodules and separate module procedures: parses the fixture `tests/fixtures/submodule/` (module `shapes`, submodule `shapes_area`, its child `shapes_perimeter`) with FORD |
 
 Unit tests use lightweight mock objects (defined in `tests/mocks.py`) that replicate FORD entity attributes by duck-typing, keeping them fast and independent of FORD internals.

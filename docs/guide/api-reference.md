@@ -95,6 +95,41 @@ An unnamed `interface` block (separate module procedures, external procedures) g
 declares, titled by the procedure's name: its signature, attributes, return type and argument table, with the block's
 doc comment followed by the procedure's own. A named (generic) interface lists its specific procedures.
 
+## What FORMAL Generates Per Submodule
+
+Each submodule (`submodule (ancestor[:parent]) name`) gets its own page, `name.md`, laid out like a module's and placed
+by its own source path under `--mirror-sources`:
+
+````markdown
+---
+title: submodule_name
+outline: [2, 4]
+---
+# submodule_name
+> Submodule description
+
+**Source**: `src/lib/submodule_name.F90`
+
+**Dependencies**                  (with --diagrams)
+
+## Module Procedures
+### procedure_name                (each separate module procedure body: module function|subroutine, module procedure)
+```fortran
+function name(arg) result(res)    (the signature: for `module procedure`, the one its interface declares)
+```
+**Arguments**
+| Name | Type | Intent | Attributes | Description |
+
+## Variables / ## Derived Types / ## Interfaces / ## Subroutines / ## Functions
+(the submodule's own entities, as on a module page)
+````
+
+Which entities appear follows the project file's `display`, as for modules: separate module procedure bodies are
+private unless made public, so `display: public` leaves only the submodule's header, doc and dependencies. The
+submodule's procedures are part of the call graphs (`--diagrams`), as callers and callees. In the entity index a
+submodule never takes over a name its ancestor defines: a body has its interface's name, and a bare `[[name]]` keeps
+pointing at the interface; `[[submodule_name]]` and `[[submodule_name:name]]` point into the submodule's page.
+
 A module that makes public what it takes from other modules (a facade: `use x, only: ...` plus `public :: ...`) lists
 those names under Re-exports, in the order of its public list, each linked to its definition. A name from a module
 outside the project is traced to the `use ..., only:` it comes from.
@@ -334,6 +369,6 @@ result = generate(
     diagrams=True,         # embed Mermaid diagrams
     verbose=True,
 )
-print(f"Generated {result['modules']} module pages")
+print(f"Generated {result['modules']} module pages, {result['submodules']} submodule pages")
 print(f"Sidebar groups: {[g['text'] for g in result['sidebar']]}")
 ```

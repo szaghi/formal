@@ -79,6 +79,28 @@ sidebar: {
 
 When you re-run `formal generate`, the sidebar updates automatically with any new or removed modules. No manual editing of `config.mts` needed.
 
+A submodule is nested under its parent's item, collapsed: under its ancestor module, or under its parent submodule
+for a child (`submodule (ancestor:parent) name`). A group's top level stays the list of modules a user can `use`. The
+submodule sits in its ancestor's group even when its source file is in another directory; a submodule whose ancestor
+is not part of the project is a top-level item of its own group. The API index page (`index.md`) indents the same
+nesting.
+
+```json
+{
+  "text": "shapes",
+  "link": "/api/src/lib/shapes",
+  "items": [
+    {
+      "text": "shapes_area",
+      "link": "/api/src/lib/shapes_area",
+      "items": [{ "text": "shapes_perimeter", "link": "/api/src/lib/shapes_perimeter" }],
+      "collapsed": true
+    }
+  ],
+  "collapsed": true
+}
+```
+
 ## Mirroring Source Directory Structure
 
 By default, modules are grouped by a human-readable classification (e.g. `Library / penf`, `Applications / SOLVER`). Passing `--mirror-sources` switches to real source directory paths as group names:
